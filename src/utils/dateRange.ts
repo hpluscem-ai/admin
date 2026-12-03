@@ -26,6 +26,15 @@ export function getDefaultDateRange(referenceDate = new Date()): DateRange {
   }
 }
 
+/** 가장 오래된 등록 시각의 로컬 날짜부터 오늘까지. 값이 없으면 기본 기간을 쓴다. */
+export function getOldestDateRange(timestamps: readonly string[], referenceDate = new Date()): DateRange {
+  const times = timestamps.map(value => Date.parse(value)).filter(Number.isFinite)
+  if (times.length === 0) return getDefaultDateRange(referenceDate)
+  const end = toDateValue(referenceDate)
+  const start = toDateValue(new Date(Math.min(...times)))
+  return { start: start < end ? start : end, end }
+}
+
 export function getDateRangeParams(range: DateRange): URLSearchParams {
   const start = new Date(`${range.start}T00:00:00`)
   const before = new Date(`${range.end}T00:00:00`)

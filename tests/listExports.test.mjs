@@ -149,3 +149,31 @@ test('export prevents duplicate downloads and ignores late responses after navig
   assert.equal(find(h.render({ title: '대시보드', titleId: 'title' }), 'button'), undefined)
   h.unmount()
 })
+
+test('infrastructure starts its date filter at the oldest station registration date', async () => {
+  const h = mount('InfrastructureDataPage', { request: path => path === 'stations'
+    ? [{ ...station('new', 'GS'), createdAt: '2026-11-20T01:00:00Z' }, { ...station('old', '농협'), createdAt: '2024-03-05T03:00:00Z' }]
+    : [station('old', '농협')] })
+  await tick(); h.render(); await tick()
+  const range = find(h.render(), 'DateRangeFilter').props
+  assert.equal(range.start, '2024-03-05')
+  const ranged = h.calls.filter(path => path.startsWith('stations?'))
+  assert.equal(ranged.length, 2)
+  assert.equal(new URLSearchParams(ranged[1].split('?')[1]).get('createdFrom'), new Date('2024-03-05T00:00:00').toISOString())
+  assert.equal(find(h.render(), 'DataTable').props.rows[0].pole, '농협')
+  h.unmount()
+})
+
+test('infrastructure keeps a date range the admin chose before the oldest date arrives', async () => {
+  let resolveAll
+  const h = mount('InfrastructureDataPage', { request: path => path === 'stations'
+    ? new Promise(resolve => { resolveAll = resolve })
+    : [station('visible', 'GS')] })
+  await tick()
+  find(h.render(), 'DateRangeFilter').props.onChange({ start: '2026-06-01', end: '2026-06-30' })
+  h.render(); await tick()
+  resolveAll([{ ...station('old', 'GS'), createdAt: '2020-01-01T00:00:00Z' }])
+  await tick()
+  assert.deepEqual({ start: find(h.render(), 'DateRangeFilter').props.start, end: find(h.render(), 'DateRangeFilter').props.end }, { start: '2026-06-01', end: '2026-06-30' })
+  h.unmount()
+})

@@ -6,7 +6,7 @@ import { DataTable, type DataTableColumn } from '../components/DataTable'
 import { AffiliationFilter, DateRangeFilter, SearchFilter } from '../components/PageFilters'
 import { AdminApiError, isInvalidAdminSession } from '../adminAuth'
 import { getStations, getStationValues, deleteInfrastructureRow, STATIONS_LOAD_ERROR, type Station } from '../stations'
-import { getDefaultDateRange } from '../utils/dateRange'
+import { getDefaultDateRange, getOldestDateRange, type DateRange } from '../utils/dateRange'
 import packageIcon from '../assets/package.svg'
 
 function formatDate(value: string) {
@@ -89,6 +89,8 @@ export function InfrastructureDataPage() {
   const [poleError, setPoleError] = useState('')
   const [poleRefresh, setPoleRefresh] = useState(0)
   const lifetime = useRef<object | null>(null)
+  // 사용자가 날짜를 고르기 전까지만 첫 전체 조회의 가장 오래된 등록일로 시작일을 맞춘다.
+  const rangeTouched = useRef(false)
   const modalOwner = useRef<object | null>(null)
   const submitting = useRef(false)
   const queryGeneration = useRef(0)
@@ -100,7 +102,12 @@ export function InfrastructureDataPage() {
     let active = true
     setPoleError('')
     void getStations().then(all => {
-      if (active) setPoles([...new Set(all.map(station => station.pole))])
+      if (!active) return
+      setPoles([...new Set(all.map(station => station.pole))])
+      if (rangeTouched.current) return
+      rangeTouched.current = true
+      const oldest = getOldestDateRange(all.map(station => station.createdAt))
+      setDateRange(current => current.start === oldest.start && current.end === oldest.end ? current : oldest)
     }).catch((error: unknown) => {
       if (!active) return
       if (isInvalidAdminSession(error)) navigate('/login')
@@ -125,6 +132,11 @@ export function InfrastructureDataPage() {
     return () => { active = false }
   }, [dateRange, stationQuery, refresh])
   const rows = getRows((stations ?? []).filter(station => !pole || station.pole === pole))
+
+  function changeDateRange(range: DateRange) {
+    rangeTouched.current = true
+    setDateRange(range)
+  }
 
   async function handleDelete() {
     if (!deleteTarget || submitting.current || !lifetime.current) return
@@ -195,7 +207,7 @@ export function InfrastructureDataPage() {
             row.address, row.note || '-', row.latitude || '-', row.longitude || '-', formatDate(row.registeredAt)]),
         ]}
         onExportError={error => { if (isInvalidAdminSession(error)) navigate('/login'); else setLoadError(STATIONS_LOAD_ERROR) }}>
-        <DateRangeFilter {...dateRange} onChange={setDateRange} />
+        <DateRangeFilter {...dateRange} onChange={changeDateRange} />
         <SearchFilter
           label="주유소 이름 검색"
           onChange={setStationQuery}
