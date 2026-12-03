@@ -6,7 +6,7 @@ import {
   AffiliationFilter,
   DateRangeFilter,
 } from '../components/PageFilters'
-import { getDashboard, type DashboardData, type DashboardReceipt } from '../dashboard'
+import { getDashboard, type DashboardData, type DashboardQuery, type DashboardReceipt } from '../dashboard'
 import { isInvalidAdminSession } from '../adminAuth'
 import { getDefaultDateRange, type DateRange } from '../utils/dateRange'
 
@@ -284,6 +284,8 @@ function MileageChart({ affiliations, dateRange, points, loaded, selectedAffilia
 
 export function DashboardPage() {
   const [dateRange, setDateRange] = useState(getDefaultDateRange)
+  const [allPeriod, setAllPeriod] = useState(false)
+  const [allRange, setAllRange] = useState<DateRange | null>(null)
   const [selectedAffiliation, setSelectedAffiliation] = useState('')
   const [dashboardView, setDashboardView] = useState<DashboardData | null>(null)
   const [affiliations, setAffiliations] = useState<DashboardData['affiliations']>([])
@@ -296,11 +298,14 @@ export function DashboardPage() {
     const routePath = window.location.pathname
     setLoading(true)
     setLoadError('')
-    void getDashboard(dateRange, selectedAffiliation).then(data => {
+    const query: DashboardQuery = allPeriod ? 'all' : dateRange
+    void getDashboard(query, selectedAffiliation).then(data => {
       if (!current || window.location.pathname !== routePath) return
+      const appliedRange = data.range ?? dateRange
+      if (allPeriod) setAllRange(appliedRange)
       setDashboardView(data)
       setAffiliations(data.affiliations)
-      setChartQuery({ dateRange, affiliation: selectedAffiliation })
+      setChartQuery({ dateRange: appliedRange, affiliation: selectedAffiliation })
       setLoading(false)
     }).catch((error: unknown) => {
       if (!current || window.location.pathname !== routePath) return
@@ -309,14 +314,35 @@ export function DashboardPage() {
       setLoading(false)
     })
     return () => { current = false }
-  }, [dateRange, selectedAffiliation, refresh])
+  }, [allPeriod, dateRange, selectedAffiliation, refresh])
+  const displayedRange = allPeriod ? allRange ?? dateRange : dateRange
+  function changeDateRange(range: DateRange) {
+    setAllPeriod(false)
+    setDateRange(range)
+  }
+  function toggleAllPeriod() {
+    if (allPeriod) {
+      changeDateRange(getDefaultDateRange())
+      return
+    }
+    setAllRange(null)
+    setAllPeriod(true)
+  }
   const value = (key: 'accumulatedMileage' | 'settlementMileage' | 'approvedCount' | 'rejectedCount') =>
     dashboardView ? numberFormatter.format(dashboardView[key]) : '-'
 
   return (
     <section className="dashboard-page" aria-labelledby="dashboard-title">
       <DataPageHeader title="통합 대시보드" titleId="dashboard-title">
-        <DateRangeFilter {...dateRange} onChange={setDateRange} />
+        <DateRangeFilter {...displayedRange} onChange={changeDateRange} />
+        <button
+          aria-pressed={allPeriod}
+          className="period-all-button"
+          onClick={toggleAllPeriod}
+          type="button"
+        >
+          전체 보기
+        </button>
       </DataPageHeader>
       <div className="dashboard-overview">
         <div className="summary-grid">
